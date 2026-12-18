@@ -4,6 +4,7 @@ from openai import OpenAI
 import argparse
 from prompts import system_prompt
 from call_function import available_functions, call_function
+import sys
 
 load_dotenv()
 api_key = os.environ.get("OPENROUTER_API_KEY")
@@ -25,34 +26,42 @@ def main():
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": args.user_prompt},
     ]
-    response = client.chat.completions.create(
-        model="openrouter/free",
-        messages=messages,
-        temperature=0,
-        tools=available_functions,
-    )
-    if response.usage is None:
-        raise RuntimeError("Failed API Request")
+    for _ in range(20):
+        response = client.chat.completions.create(
+            model="openrouter/free",
+            messages=messages,
+            temperature=0,
+            tools=available_functions,
+        )
+        if response.usage is None:
+            raise RuntimeError("Failed API Request")
 
-    if args.verbose == True:
-        print(f"User prompt: {args.user_prompt}")
-        print(f"Prompt tokens:{response.usage.prompt_tokens}")
-        print(f"Response tokens:{response.usage.completion_tokens}")
-    #print(f"Prompt tokens:{response.usage.prompt_tokens}")
-    #print(f"Response tokens:{response.usage.completion_tokens}")
+        if args.verbose == True:
+            print(f"User prompt: {args.user_prompt}")
+            print(f"Prompt tokens:{response.usage.prompt_tokens}")
+            print(f"Response tokens:{response.usage.completion_tokens}")
+        #print(f"Prompt tokens:{response.usage.prompt_tokens}")
+        #print(f"Response tokens:{response.usage.completion_tokens}")
 
-    #print(f"Response: {response.choices[0].message.content}")
+        #print(f"Response: {response.choices[0].message.content}")
 
-    message = response.choices[0].message
-    if message.tool_calls:
-        for tool_call in message.tool_calls:
-            result_message = call_function(tool_call, args.verbose)
-            if not result_message["content"]:
-                raise Exception("Empty Body")
-            if args.verbose:
-                print(f"-> {result_message['content']}")
-
-    print(f"Response: {response.choices[0].message.content}")
+        message = response.choices[0].message
+        messages.append(message)
+        
+        if message.tool_calls:
+            for tool_call in message.tool_calls:
+                result_message = call_function(tool_call, args.verbose)
+                if not result_message["content"]:
+                    raise Exception("Empty Body")
+                if args.verbose:
+                    print(f"-> {result_message['content']}")
+                messages.append(result_message)
+        else:
+            print(f"Response: {response.choices[0].message.content}")
+            return 
+    print("Agent hit iteration limit without finishing")
+    sys.exit(1)
+        
 
 
 if __name__ == "__main__":
